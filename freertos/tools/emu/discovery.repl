@@ -1,0 +1,41 @@
+// discovery.repl - the STM32F407G-DISC1 board as the book's labs use
+// it, on top of Renode's STM32F4 model. Board facts from UM1472:
+// LD4 green PD12, LD3 orange PD13, LD5 red PD14, LD6 blue PD15,
+// B1 user button PA0 (pressed = high).
+using "platforms/cpus/stm32f4.repl"
+
+// Clocks as clock_init() (Chapter 2) sets them: SysTick counts the
+// 168 MHz core clock; APB1 timers (TIM2-7, 12-14) run at 84 MHz,
+// APB2 timers (TIM1, 8-11) at 168 MHz (RM0090 §6.2).
+nvic:
+    systickFrequency: 168000000
+
+cpu:
+    PerformanceInMips: 168
+
+timer2:
+    frequency: 84000000
+timer3:
+    frequency: 84000000
+timer4:
+    frequency: 84000000
+timer5:
+    frequency: 84000000
+timer6:
+    frequency: 84000000
+timer7:
+    frequency: 84000000
+
+ledGreen: Miscellaneous.LED @ gpioPortD 12
+ledOrange: Miscellaneous.LED @ gpioPortD 13
+ledRed: Miscellaneous.LED @ gpioPortD 14
+ledBlue: Miscellaneous.LED @ gpioPortD 15
+
+gpioPortD:
+    12 -> ledGreen@0
+    13 -> ledOrange@0
+    14 -> ledRed@0
+    15 -> ledBlue@0
+
+button: Miscellaneous.Button @ gpioPortA 0
+    -> gpioPortA@0

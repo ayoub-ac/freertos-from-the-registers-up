@@ -1,0 +1,4 @@
+// si7021.repl - a Si7021 temperature and humidity sensor on I2C1
+// at address 0x40, added for the labs of Chapters 12 and 14.
+si7021: Sensors.SI70xx @ i2c1 0x40
+    model: Model.SI7021
