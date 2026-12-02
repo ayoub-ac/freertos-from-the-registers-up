@@ -11,7 +11,7 @@
 #define configUSE_TIME_SLICING                  1
 #define configUSE_PORT_OPTIMISED_TASK_SELECTION 1
 #define configUSE_TICKLESS_IDLE                 0
-#define configCPU_CLOCK_HZ                      168000000
+#define configCPU_CLOCK_HZ                      170000000
 #define configTICK_RATE_HZ                      1000
 #define configMAX_PRIORITIES                    8
 #define configMINIMAL_STACK_SIZE                128   /* words */
@@ -22,7 +22,7 @@
 /* Memory */
 #define configSUPPORT_DYNAMIC_ALLOCATION        1
 #define configSUPPORT_STATIC_ALLOCATION         0
-#define configTOTAL_HEAP_SIZE                   (48 * 1024)
+#define configTOTAL_HEAP_SIZE                   (20 * 1024)
 
 /* Features */
 #define configUSE_MUTEXES                       1
@@ -45,7 +45,7 @@ void rtos_assert_failed(const char *file, int line);
 #define configASSERT(x) \
     do { if (!(x)) rtos_assert_failed(__FILE__, __LINE__); } while (0)
 
-/* Interrupt priorities (Chapter 7). The STM32F4 implements the top
+/* Interrupt priorities (Chapter 7). The STM32G4 implements the top
  * 4 bits of each 8-bit priority: 16 levels, 0 the most urgent. The
  * port itself runs SysTick and PendSV at the lowest level. An ISR
  * that calls a FreeRTOS "FromISR" function must have a priority

@@ -10,7 +10,8 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "event_groups.h"
-#include "stm32f4xx.h"
+#include "semphr.h"
+#include "stm32g4xx.h"
 #include "clock.h"
 #include "uart.h"
 #include "print.h"
@@ -22,6 +23,7 @@
 
 static TaskHandle_t counter;
 static EventGroupHandle_t events;
+static SemaphoreHandle_t console;       /* one stage line at a time */
 
 void TIM2_IRQHandler(void)
 {
@@ -33,11 +35,13 @@ void TIM2_IRQHandler(void)
 
 static void tim2_init(void)             /* update event every 10 ms */
 {
-    RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
-    (void)RCC->APB1ENR;
-    TIM2->PSC = TIMCLK1_HZ / 10000 - 1; /* 84 MHz / 8400 = 10 kHz */
+    RCC->APB1ENR1 |= RCC_APB1ENR1_TIM2EN;
+    (void)RCC->APB1ENR1;
+    TIM2->PSC = TIMCLK_HZ / 10000 - 1;  /* 170 MHz / 17000 = 10 kHz */
     TIM2->ARR = 100 - 1;                /* 100 counts = 10 ms */
     TIM2->EGR = TIM_EGR_UG;             /* load PSC now */
+    while (!(TIM2->SR & TIM_SR_UIF)) {  /* until UG has set UIF */
+    }
     TIM2->SR = 0;
     TIM2->DIER = TIM_DIER_UIE;
     NVIC_SetPriority(TIM2_IRQn, 6);
@@ -73,9 +77,11 @@ static void stage_task(void *param)
         xEventGroupSetBits(events, STAGE_BIT(n));
         EventBits_t b = xEventGroupSync(events, SYNC_BIT(n),
                                         ALL_SYNC, portMAX_DELAY);
+        xSemaphoreTake(console, portMAX_DELAY);  /* Chapter 8 */
         print("%4lu stage %lu passed the sync (bits %03lx)\n",
               (unsigned long)xTaskGetTickCount(), (unsigned long)n,
               (unsigned long)(b & ALL_SYNC));
+        xSemaphoreGive(console);
         last = xTaskGetTickCount();
     }
     vTaskSuspend(NULL);
@@ -103,6 +109,8 @@ int main(void)
     print("notify\n");
     events = xEventGroupCreate();
     configASSERT(events);
+    console = xSemaphoreCreateMutex();
+    configASSERT(console);
     xTaskCreate(counter_task, "counter", 256, NULL, 3, &counter);
     xTaskCreate(supervisor_task, "super", 256, NULL, 2, NULL);
     for (uintptr_t n = 0; n < 3; n++)

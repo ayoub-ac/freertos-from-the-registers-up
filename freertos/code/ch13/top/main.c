@@ -1,13 +1,13 @@
 /*
  * top - a task table on demand. Type 't' and the console task prints
  * every task: state, priority, free stack and share of the CPU since
- * the last table, measured with run-time statistics (TIM5, 1 MHz).
+ * the last table, measured with run-time statistics (TIM2, 1 MHz).
  */
 #include <stdint.h>
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
-#include "stm32f4xx.h"
+#include "stm32g4xx.h"
 #include "clock.h"
 #include "uart.h"
 #include "print.h"
@@ -19,19 +19,21 @@ static QueueHandle_t rx_q;
 /* Called by vTaskStartScheduler() before the first task runs. */
 void runtime_timer_init(void)
 {
-    RCC->APB1ENR |= RCC_APB1ENR_TIM5EN;
-    (void)RCC->APB1ENR;
-    TIM5->PSC = TIMCLK1_HZ / 1000000 - 1;   /* 1 MHz */
-    TIM5->ARR = 0xFFFFFFFFu;
-    TIM5->EGR = TIM_EGR_UG;
-    TIM5->CR1 = TIM_CR1_CEN;
+    RCC->APB1ENR1 |= RCC_APB1ENR1_TIM2EN;
+    (void)RCC->APB1ENR1;
+    TIM2->PSC = TIMCLK_HZ / 1000000 - 1;   /* 1 MHz */
+    TIM2->ARR = 0xFFFFFFFFu;
+    TIM2->EGR = TIM_EGR_UG;
+    TIM2->CR1 = TIM_CR1_CEN;
 }
 
 void USART2_IRQHandler(void)        /* as in Chapter 7 */
 {
     BaseType_t woken = pdFALSE;
-    if (USART2->SR & (USART_SR_RXNE | USART_SR_ORE)) {
-        uint8_t c = (uint8_t)USART2->DR;
+    if (USART2->ISR & USART_ISR_ORE)
+        USART2->ICR = USART_ICR_ORECF;
+    if (USART2->ISR & USART_ISR_RXNE) {
+        uint8_t c = (uint8_t)USART2->RDR;
         xQueueSendFromISR(rx_q, &c, &woken);
     }
     portYIELD_FROM_ISR(woken);
@@ -53,7 +55,7 @@ static void blink_task(void *param)
 {
     (void)param;
     for (;;) {
-        GPIOD->ODR ^= GPIO_ODR_OD12;
+        GPIOA->ODR ^= GPIO_ODR_OD5;
         vTaskDelay(pdMS_TO_TICKS(250));
     }
 }
@@ -100,9 +102,10 @@ int main(void)
 {
     clock_init();
     uart_init();
-    RCC->AHB1ENR |= RCC_AHB1ENR_GPIODEN;
-    (void)RCC->AHB1ENR;
-    GPIOD->MODER |= 1u << 24;
+    RCC->AHB2ENR |= RCC_AHB2ENR_GPIOAEN;
+    (void)RCC->AHB2ENR;
+    /* PA5 (LD2) as output: MODER5 = 01 (reset value 11, analog). */
+    GPIOA->MODER = (GPIOA->MODER & ~(3u << 10)) | (1u << 10);
     rx_q = xQueueCreate(16, 1);
     configASSERT(rx_q);
     USART2->CR1 |= USART_CR1_RXNEIE;

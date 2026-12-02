@@ -1,10 +1,11 @@
 /*
- * logger - the book's project: a climate data logger.
+ * logger - the book's project: a temperature data logger.
  *
  *   task      prio  job
  *   monitor    4    every second: did every task check in? Feed the
  *                   watchdog only if they all did
- *   climate    3    every <rate> ms: read the Si7021, add a record
+ *   climate    3    every <rate> ms: read the chip's temperature
+ *                   sensor and VREF+, add a record
  *   shell      2    console commands: help, log, rate, tasks, stats,
  *                   hang
  *
@@ -21,12 +22,12 @@
 #include "semphr.h"
 #include "event_groups.h"
 #include "stream_buffer.h"
-#include "stm32f4xx.h"
+#include "stm32g4xx.h"
 #include "clock.h"
 #include "uart.h"
 #include "print.h"
 #include "console_dma.h"
-#include "i2c.h"
+#include "adc.h"
 
 /* ---- shared state ---------------------------------------------- */
 
@@ -38,7 +39,7 @@
 struct record {
     TickType_t tick;
     int16_t t_centi;            /* temperature, 0.01 C */
-    int16_t rh_deci;            /* relative humidity, 0.1 % */
+    uint16_t vref_mv;           /* ADC reference VREF+, mV */
 };
 
 static struct record log_buf[LOG_SIZE];
@@ -50,7 +51,7 @@ static SemaphoreHandle_t never_given;   /* for the "hang" command */
 static volatile TickType_t rate = pdMS_TO_TICKS(1000);
 static volatile int hang_requested;
 
-/* Kept through a reset that keeps power (stm32f407.ld, .noinit). */
+/* Kept through a reset that keeps power (stm32g431.ld, .noinit). */
 #define CRASH_MAGIC 0x57A7C0DEu
 static struct {
     uint32_t magic;
@@ -60,8 +61,8 @@ static struct {
 
 /* ---- watchdog -------------------------------------------------- */
 
-/* LSI (32 kHz nominal) / 64 = 500 Hz; 1000 counts = 2 s (RM0090
- * §21.3). Writing 0xCCCC starts it, 0x5555 unlocks PR and RLR,
+/* LSI (32 kHz nominal) / 64 = 500 Hz; 1000 counts = 2 s (RM0440
+ * §35.3). Writing 0xCCCC starts it, 0x5555 unlocks PR and RLR,
  * 0xAAAA reloads the counter. */
 static void watchdog_start(void)
 {
@@ -109,28 +110,19 @@ static void monitor_task(void *param)
     }
 }
 
-static int read16(uint16_t *code)       /* as in Chapter 12 */
+/* VREF+ first: the temperature reading is scaled with it. */
+static int measure(struct record *rec)  /* drivers of Chapter 12 */
 {
-    uint8_t raw[2];
-    int r = i2c_read(0x40, raw, 2);
-    if (!r)
-        *code = (uint16_t)(raw[0] << 8 | raw[1]);
-    return r;
-}
-
-static int si7021_read(uint16_t *rh_code, uint16_t *t_code)
-{
-    uint8_t cmd = 0xF5;                 /* measure RH, no hold */
-    int r = i2c_write(0x40, &cmd, 1);
-    if (r)
+    uint16_t vref, ts;
+    int r = adc_read(ADC_CH_VREFINT, &vref);
+    if (r == ADC_OK)
+        r = adc_read(ADC_CH_TEMP, &ts);
+    if (r != ADC_OK)
         return r;
-    vTaskDelay(pdMS_TO_TICKS(23));      /* RH + T conversion */
-    if ((r = read16(rh_code)) != 0)
-        return r;
-    cmd = 0xE0;                         /* T of that conversion */
-    if ((r = i2c_write(0x40, &cmd, 1)) != 0)
-        return r;
-    return read16(t_code);
+    rec->tick = xTaskGetTickCount();
+    rec->vref_mv = (uint16_t)adc_vref_mv(vref);
+    rec->t_centi = (int16_t)adc_temp_c100(ts, rec->vref_mv);
+    return ADC_OK;
 }
 
 static void climate_task(void *param)
@@ -142,19 +134,13 @@ static void climate_task(void *param)
         xTaskDelayUntil(&last, rate);
         if (hang_requested)             /* a bug: waits forever */
             xSemaphoreTake(never_given, portMAX_DELAY);
-        uint16_t tc, rc;
-        int r = si7021_read(&rc, &tc);
+        struct record rec;
+        int r = measure(&rec);
         if (r) {
             console_print("%5lu climate: %s\n",
                           (unsigned long)xTaskGetTickCount(),
-                          i2c_error(r));
+                          adc_error(r));
         } else {
-            int32_t rh = (int32_t)((1250u * rc + 32768u) >> 16) - 60;
-            struct record rec = {
-                xTaskGetTickCount(),
-                (int16_t)(((17572u * tc + 32768u) >> 16) - 4685),
-                (int16_t)(rh < 0 ? 0 : rh > 1000 ? 1000 : rh),
-            };
             xSemaphoreTake(log_lock, portMAX_DELAY);
             log_buf[log_count++ % LOG_SIZE] = rec;
             xSemaphoreGive(log_lock);
@@ -178,10 +164,9 @@ static void cmd_log(unsigned n)
     xSemaphoreGive(log_lock);           /* print without the lock */
     for (unsigned i = 0; i < n; i++) {
         int t = recs[i].t_centi, ta = t < 0 ? -t : t;
-        console_print("%5lu  %c%2d.%02d C  %3d.%d %%RH\n",
+        console_print("%5lu  %c%2d.%02d C  %4u mV\n",
                       (unsigned long)recs[i].tick, t < 0 ? '-' : ' ',
-                      ta / 100, ta % 100,
-                      recs[i].rh_deci / 10, recs[i].rh_deci % 10);
+                      ta / 100, ta % 100, recs[i].vref_mv);
     }
 }
 
@@ -242,8 +227,10 @@ static void run_command(char *line)
 void USART2_IRQHandler(void)            /* as in Chapter 9 */
 {
     BaseType_t woken = pdFALSE;
-    if (USART2->SR & (USART_SR_RXNE | USART_SR_ORE)) {
-        uint8_t c = (uint8_t)USART2->DR;
+    if (USART2->ISR & USART_ISR_ORE)
+        USART2->ICR = USART_ICR_ORECF;
+    if (USART2->ISR & USART_ISR_RXNE) {
+        uint8_t c = (uint8_t)USART2->RDR;
         xStreamBufferSendFromISR(rx_stream, &c, 1, &woken);
     }
     portYIELD_FROM_ISR(woken);
@@ -277,12 +264,12 @@ static void shell_task(void *param)
 static void report_reset_cause(void)
 {
     uint32_t csr = RCC->CSR;
-    print("reset flags:%s%s%s%s%s\n",
+    /* A power-on also sets BORRSTF (RM0440 §7.1.1, §7.4.28). */
+    print("reset flags:%s%s%s%s\n",
           (csr & RCC_CSR_IWDGRSTF) ? " watchdog" : "",
           (csr & RCC_CSR_SFTRSTF) ? " software" : "",
-          (csr & RCC_CSR_PORRSTF) ? " power-on" : "",
           (csr & RCC_CSR_PINRSTF) ? " pin" : "",
-          (csr & RCC_CSR_BORRSTF) ? " brown-out" : "");
+          (csr & RCC_CSR_BORRSTF) ? " power-on/brown-out" : "");
     RCC->CSR |= RCC_CSR_RMVF;           /* clear them for next time */
     if (crash.magic == CRASH_MAGIC) {
         crash.task[sizeof crash.task - 1] = '\0';
@@ -305,7 +292,7 @@ int main(void)
     never_given = xSemaphoreCreateBinary();
     configASSERT(log_lock && alive && rx_stream && never_given);
     console_dma_init();
-    i2c_init();
+    adc_init();
     USART2->CR1 |= USART_CR1_RXNEIE;
     NVIC_SetPriority(USART2_IRQn, 6);
     NVIC_EnableIRQ(USART2_IRQn);

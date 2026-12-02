@@ -1,4 +1,4 @@
-/* print.h - a small printf for the console (Chapter 3). Formats:
+/* print.h - a small printf for the console (Chapter 2). Formats:
  * %s %c %d %u %x %lu %ld %lx %%, with an optional width, the 0 flag
  * for numbers and the - flag for strings: "%5u", "%08lx", "%-8s". */
 #ifndef PRINT_H

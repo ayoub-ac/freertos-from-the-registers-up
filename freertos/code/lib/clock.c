@@ -1,39 +1,44 @@
 /*
- * clock.c - bring the STM32F407 from the 16 MHz HSI it resets on to
- * 168 MHz from the Discovery's 8 MHz HSE (RM0090 §7.2, §7.3).
- *   PLL: 8 MHz / M 8 = 1 MHz in, x N 336 = 336 MHz VCO,
- *        / P 2 = 168 MHz SYSCLK, / Q 7 = 48 MHz for USB and SDIO.
- *   AHB / 1 = 168 MHz, APB1 / 4 = 42 MHz, APB2 / 2 = 84 MHz.
+ * clock.c - bring the STM32G431 from the 16 MHz HSI16 it resets on
+ * to 170 MHz through the main PLL (RM0440 §7.2, §7.4).
+ *   PLL: 16 MHz / M 4 = 4 MHz in, x N 85 = 340 MHz VCO,
+ *        / R 2 = 170 MHz SYSCLK.
+ *   AHB, APB1 and APB2 / 1: every bus and timer at 170 MHz.
  */
-#include "stm32f4xx.h"
+#include "stm32g4xx.h"
 #include "clock.h"
 
 void clock_init(void)
 {
-    /* 168 MHz needs voltage scale 1 (the reset value on the F407)
-     * and 5 flash wait states at 2.7-3.6 V (RM0090 §3.5.1, Table
-     * 11). Raise the wait states before the clock. */
-    RCC->APB1ENR |= RCC_APB1ENR_PWREN;
-    (void)RCC->APB1ENR;
-    PWR->CR |= PWR_CR_VOS;
-    FLASH->ACR = FLASH_ACR_LATENCY_5WS | FLASH_ACR_PRFTEN
+    /* Range 1 boost mode for 170 MHz (RM0440 §6.1.5): halve HCLK
+     * first, clear R1MODE, set 4 flash wait states (RM0440 §5.3.3,
+     * Table 29), switch to the PLL, then after at least 1 us set
+     * HCLK = SYSCLK (RM0440 §7.2.7). */
+    RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_HPRE) | RCC_CFGR_HPRE_DIV2;
+    RCC->APB1ENR1 |= RCC_APB1ENR1_PWREN;
+    (void)RCC->APB1ENR1;
+    PWR->CR5 &= ~PWR_CR5_R1MODE;            /* 0: range 1 boost */
+    FLASH->ACR = (FLASH->ACR & ~FLASH_ACR_LATENCY)
+               | FLASH_ACR_LATENCY_4WS | FLASH_ACR_PRFTEN
                | FLASH_ACR_ICEN | FLASH_ACR_DCEN;
-
-    RCC->CR |= RCC_CR_HSEON;
-    while (!(RCC->CR & RCC_CR_HSERDY)) {
+    while ((FLASH->ACR & FLASH_ACR_LATENCY)
+           != FLASH_ACR_LATENCY_4WS) {
     }
 
-    RCC->PLLCFGR = (8u << RCC_PLLCFGR_PLLM_Pos)
-                 | (336u << RCC_PLLCFGR_PLLN_Pos)
-                 | (0u << RCC_PLLCFGR_PLLP_Pos)     /* 0 means / 2 */
-                 | (7u << RCC_PLLCFGR_PLLQ_Pos)
-                 | RCC_PLLCFGR_PLLSRC_HSE;
+    /* The PLLM field holds M - 1; PLLR = 0 means / 2. */
+    RCC->PLLCFGR = RCC_PLLCFGR_PLLSRC_HSI
+                 | ((4u - 1u) << RCC_PLLCFGR_PLLM_Pos)
+                 | (85u << RCC_PLLCFGR_PLLN_Pos)
+                 | (0u << RCC_PLLCFGR_PLLR_Pos)
+                 | RCC_PLLCFGR_PLLREN;
     RCC->CR |= RCC_CR_PLLON;
     while (!(RCC->CR & RCC_CR_PLLRDY)) {
     }
 
-    RCC->CFGR = RCC_CFGR_HPRE_DIV1 | RCC_CFGR_PPRE1_DIV4
-              | RCC_CFGR_PPRE2_DIV2 | RCC_CFGR_SW_PLL;
+    RCC->CFGR = RCC_CFGR_HPRE_DIV2 | RCC_CFGR_SW_PLL;
     while ((RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_PLL) {
     }
+    for (volatile uint32_t i = 0; i < 100; i++) {   /* > 1 us */
+    }
+    RCC->CFGR = RCC_CFGR_HPRE_DIV1 | RCC_CFGR_SW_PLL;
 }

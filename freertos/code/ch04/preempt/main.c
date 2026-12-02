@@ -7,19 +7,21 @@
 #include <stdint.h>
 #include "FreeRTOS.h"
 #include "task.h"
-#include "stm32f4xx.h"
+#include "stm32g4xx.h"
 #include "clock.h"
 #include "uart.h"
 #include "print.h"
+
+#define PASSES 260                  /* as in Chapter 1 */
 
 static TaskHandle_t led_handle, console_handle;
 
 static uint32_t checksum(void)      /* as in Chapter 1 */
 {
     uint32_t sum = 0;
-    for (int pass = 0; pass < 64; pass++) {
+    for (int pass = 0; pass < PASSES; pass++) {
         const uint32_t *p = (const uint32_t *)0x08000000u;
-        for (uint32_t i = 0; i < 1024 * 1024 / 4; i++)
+        for (uint32_t i = 0; i < 128 * 1024 / 4; i++)
             sum += p[i] ^ (uint32_t)pass;
     }
     return sum;
@@ -32,7 +34,7 @@ static void led_task(void *param)
     for (;;) {
         xTaskDelayUntil(&last, pdMS_TO_TICKS(250));
         TickType_t late = xTaskGetTickCount() - last;
-        GPIOD->ODR ^= GPIO_ODR_OD12;
+        GPIOA->ODR ^= GPIO_ODR_OD5;
         if (late > 0)
             print("LED late by %lu ms\n", (unsigned long)late);
     }
@@ -70,9 +72,10 @@ int main(void)
 {
     clock_init();
     uart_init();
-    RCC->AHB1ENR |= RCC_AHB1ENR_GPIODEN;
-    (void)RCC->AHB1ENR;
-    GPIOD->MODER |= 1u << 24;
+    RCC->AHB2ENR |= RCC_AHB2ENR_GPIOAEN;
+    (void)RCC->AHB2ENR;
+    /* PA5 (LD2) as output: MODER5 = 01 (reset value 11, analog). */
+    GPIOA->MODER = (GPIOA->MODER & ~(3u << 10)) | (1u << 10);
     print("preempt: type c for a checksum, s for stacks\n");
 
     xTaskCreate(led_task, "led", 256, NULL, 3, &led_handle);

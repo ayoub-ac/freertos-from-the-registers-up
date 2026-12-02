@@ -1,4 +1,11 @@
 third_party/
+build/out/
+build/tmp/
 code/**/build/
 __pycache__/
+build/fonts/
+B-solutions.md
+build/cover/fonts/
 tools/emu/out/
+build/cover/front/cover-*
+research/

@@ -13,6 +13,7 @@ KERNEL  := $(TP)/FreeRTOS-Kernel
 PORT    := $(KERNEL)/portable/GCC/ARM_CM4F
 BUILD   := build
 HEAP    ?= 4
+PYTHON  ?= python3
 
 CC      := arm-none-eabi-gcc
 OBJCOPY := arm-none-eabi-objcopy
@@ -20,12 +21,12 @@ SIZE    := arm-none-eabi-size
 
 ARCH    := -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard
 INC     := -I. -I$(CODE)/lib -I$(CODE)/common -I$(KERNEL)/include \
-           -I$(PORT) -I$(TP)/cmsis-device-f4/Include \
+           -I$(PORT) -I$(TP)/cmsis-device-g4/Include \
            -I$(TP)/CMSIS_5/CMSIS/Core/Include
 CFLAGS  := $(ARCH) -std=c11 -O2 -g -Wall -Wextra -Werror \
            -ffreestanding -fno-common -ffunction-sections \
-           -fdata-sections -DSTM32F407xx $(INC)
-LDFLAGS := -nostdlib -T$(CODE)/common/stm32f407.ld -Wl,--gc-sections \
+           -fdata-sections -DSTM32G431xx $(INC)
+LDFLAGS := -nostdlib -T$(CODE)/common/stm32g431.ld -Wl,--gc-sections \
            -Wl,-Map=$(BUILD)/$(TARGET).map
 
 ALL_SRCS := $(SRCS) $(CODE)/common/startup.c \
@@ -41,7 +42,7 @@ endif
 all: $(BUILD)/$(TARGET).elf
 
 DEPS    := $(wildcard *.h $(CODE)/lib/*.h $(CODE)/common/*.h) \
-           $(CODE)/common/stm32f407.ld
+           $(CODE)/common/stm32g431.ld
 
 $(BUILD)/$(TARGET).elf: $(ALL_SRCS) $(DEPS)
 	@mkdir -p $(BUILD)
@@ -51,13 +52,13 @@ $(BUILD)/$(TARGET).elf: $(ALL_SRCS) $(DEPS)
 $(BUILD)/$(TARGET).bin: $(BUILD)/$(TARGET).elf
 	$(OBJCOPY) -O binary $< $@
 
-# Run in the emulator and check it (Renode, tools/emu).
+# Program the board, then check the lab on its serial console.
 test: $(BUILD)/$(TARGET).elf
-	python3 $(CODE)/../tools/emu/labs.py $(TARGET)
+	$(PYTHON) $(CODE)/../tools/labs.py $(TARGET)
 
-# Program a real board over the on-board ST-LINK with OpenOCD.
+# Program the board over its ST-LINK with OpenOCD.
 flash: $(BUILD)/$(TARGET).elf
-	openocd -f board/stm32f4discovery.cfg \
+	openocd -f board/st_nucleo_g4.cfg \
 	    -c "program $< verify reset exit"
 
 clean:

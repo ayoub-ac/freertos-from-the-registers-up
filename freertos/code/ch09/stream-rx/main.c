@@ -9,7 +9,7 @@
 #include "task.h"
 #include "stream_buffer.h"
 #include "message_buffer.h"
-#include "stm32f4xx.h"
+#include "stm32g4xx.h"
 #include "clock.h"
 #include "uart.h"
 #include "print.h"
@@ -20,8 +20,10 @@ static MessageBufferHandle_t commands;
 void USART2_IRQHandler(void)
 {
     BaseType_t woken = pdFALSE;
-    if (USART2->SR & (USART_SR_RXNE | USART_SR_ORE)) {
-        uint8_t c = (uint8_t)USART2->DR;
+    if (USART2->ISR & USART_ISR_ORE)
+        USART2->ICR = USART_ICR_ORECF;
+    if (USART2->ISR & USART_ISR_RXNE) {
+        uint8_t c = (uint8_t)USART2->RDR;
         xStreamBufferSendFromISR(rx_stream, &c, 1, &woken);
     }
     portYIELD_FROM_ISR(woken);

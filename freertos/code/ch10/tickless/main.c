@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include "FreeRTOS.h"
 #include "task.h"
-#include "stm32f4xx.h"
+#include "stm32g4xx.h"
 #include "clock.h"
 #include "uart.h"
 #include "print.h"
@@ -29,7 +29,7 @@ static void blink_task(void *param)
     TickType_t last = xTaskGetTickCount();
     for (int i = 1;; i++) {
         xTaskDelayUntil(&last, pdMS_TO_TICKS(200));
-        GPIOD->ODR ^= GPIO_ODR_OD12;
+        GPIOA->ODR ^= GPIO_ODR_OD5;
         if (i % 5 == 0) {
             print("%4lu ms: %lu SysTick interrupts, %lu sleeps, "
                   "%lu ticks asleep\n",
@@ -45,9 +45,10 @@ int main(void)
 {
     clock_init();
     uart_init();
-    RCC->AHB1ENR |= RCC_AHB1ENR_GPIODEN;
-    (void)RCC->AHB1ENR;
-    GPIOD->MODER |= 1u << 24;
+    RCC->AHB2ENR |= RCC_AHB2ENR_GPIOAEN;
+    (void)RCC->AHB2ENR;
+    /* PA5 (LD2) as output: MODER5 = 01 (reset value 11, analog). */
+    GPIOA->MODER = (GPIOA->MODER & ~(3u << 10)) | (1u << 10);
     print("tickless\n");
     xTaskCreate(blink_task, "blink", 256, NULL, 1, NULL);
     vTaskStartScheduler();

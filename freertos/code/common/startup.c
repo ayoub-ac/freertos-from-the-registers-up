@@ -1,5 +1,5 @@
 /*
- * startup.c - vector table and reset handler for the STM32F407.
+ * startup.c - vector table and reset handler for the STM32G431.
  * Every handler is a weak alias of Default_Handler: define a function
  * with the same name and the linker uses yours. FreeRTOS's port
  * supplies SVC_Handler, PendSV_Handler and SysTick_Handler through
@@ -21,13 +21,13 @@ void Default_Handler(void);
 #undef IRQ
 
 /* Position 0 is the initial stack pointer, 1 the reset handler, then
- * the 14 system exceptions and the 82 interrupts (RM0090 §12.1.3,
- * Table 62). A 0 marks a reserved slot. */
+ * the 14 system exceptions and 102 interrupt positions (RM0440
+ * §14.3, Table 100). A 0 marks a reserved slot. */
 #define H(name) name,
 #define IRQ(name) name##_IRQHandler,
 #define RESERVED 0,
 __attribute__((section(".vectors"), used))
-void (*const vector_table[16 + 82])(void) = {
+void (*const vector_table[16 + 102])(void) = {
     (void (*)(void))&_estack,
     Reset_Handler,
 #include "vectors.def"

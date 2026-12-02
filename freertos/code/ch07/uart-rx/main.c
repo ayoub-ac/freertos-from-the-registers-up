@@ -7,7 +7,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
-#include "stm32f4xx.h"
+#include "stm32g4xx.h"
 #include "clock.h"
 #include "uart.h"
 #include "print.h"
@@ -18,11 +18,13 @@ static volatile uint32_t rx_lost;
 void USART2_IRQHandler(void)
 {
     BaseType_t woken = pdFALSE;
-    uint32_t sr = USART2->SR;
-    if (sr & (USART_SR_RXNE | USART_SR_ORE)) {
-        uint8_t c = (uint8_t)USART2->DR;    /* clears RXNE and ORE */
-        if (sr & USART_SR_ORE)
-            rx_lost++;
+    uint32_t isr = USART2->ISR;
+    if (isr & USART_ISR_ORE) {
+        USART2->ICR = USART_ICR_ORECF;      /* a byte was lost */
+        rx_lost++;
+    }
+    if (isr & USART_ISR_RXNE) {
+        uint8_t c = (uint8_t)USART2->RDR;   /* clears RXNE */
         if (xQueueSendFromISR(rx_q, &c, &woken) != pdPASS)
             rx_lost++;
     }

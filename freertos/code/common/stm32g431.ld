@@ -1,13 +1,13 @@
-/* stm32f407.ld - memory layout of the STM32F407VG (RM0090 §2.3,
- * DS8626 §3.4): 1 MB flash at 0x08000000, 128 KB SRAM at 0x20000000
- * (SRAM1 112 KB + SRAM2 16 KB, one block). The 64 KB CCM RAM at
- * 0x10000000 is not used. */
+/* stm32g431.ld - memory layout of the STM32G431RB (DS12589 §3.5,
+ * RM0440 §2.4): 128 KB flash at 0x08000000, 32 KB SRAM at
+ * 0x20000000: SRAM1 16 KB, SRAM2 6 KB and the 10 KB CCM SRAM,
+ * which is aliased at 0x20005800, right after SRAM2. */
 ENTRY(Reset_Handler)
 
 MEMORY
 {
-    FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 1024K
-    RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 128K
+    FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 128K
+    RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 32K
 }
 
 /* Stack for main() and every exception handler (MSP). */

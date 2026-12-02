@@ -1,9 +1,8 @@
 /*
  * timers - software timers instead of tasks:
- *   "blink"     auto-reload, 500 ms: toggles the blue LED
- *   "backlight" one-shot, 2 s: B1 turns the orange LED on and
- *               restarts this timer; when it expires, the LED goes
- *               off
+ *   "heartbeat" auto-reload, 1 s: prints the tick count
+ *   "backlight" one-shot, 2 s: B1 turns LD2 on and restarts this
+ *               timer; when it expires, LD2 goes off
  * The button ISR restarts the timer and defers its message to the
  * timer service task with xTimerPendFunctionCallFromISR().
  */
@@ -11,23 +10,23 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "timers.h"
-#include "stm32f4xx.h"
+#include "stm32g4xx.h"
 #include "clock.h"
 #include "uart.h"
 #include "print.h"
 
-static TimerHandle_t blink, backlight;
+static TimerHandle_t heartbeat, backlight;
 
-static void blink_cb(TimerHandle_t t)
+static void heartbeat_cb(TimerHandle_t t)
 {
     (void)t;
-    GPIOD->ODR ^= GPIO_ODR_OD15;
+    print("%4lu heartbeat\n", (unsigned long)xTaskGetTickCount());
 }
 
 static void backlight_cb(TimerHandle_t t)
 {
     (void)t;
-    GPIOD->BSRR = GPIO_BSRR_BR13;           /* orange off */
+    GPIOA->BSRR = GPIO_BSRR_BR5;            /* LD2 off */
     print("%4lu backlight off\n", (unsigned long)xTaskGetTickCount());
 }
 
@@ -38,11 +37,13 @@ static void report_press(void *unused, uint32_t tick)
     print("%4lu button: backlight on for 2 s\n", (unsigned long)tick);
 }
 
-void EXTI0_IRQHandler(void)
+void EXTI15_10_IRQHandler(void)            /* B1: line 13 */
 {
     BaseType_t woken = pdFALSE;
-    EXTI->PR = EXTI_PR_PR0;
-    GPIOD->BSRR = GPIO_BSRR_BS13;           /* orange on */
+    if (!(EXTI->PR1 & EXTI_PR1_PIF13))
+        return;
+    EXTI->PR1 = EXTI_PR1_PIF13;
+    GPIOA->BSRR = GPIO_BSRR_BS5;            /* LD2 on */
     xTimerResetFromISR(backlight, &woken);
     xTimerPendFunctionCallFromISR(report_press, NULL,
                                   xTaskGetTickCountFromISR(), &woken);
@@ -51,32 +52,38 @@ void EXTI0_IRQHandler(void)
 
 static void button_init(void)               /* as in Chapter 7 */
 {
-    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN;
+    RCC->AHB2ENR |= RCC_AHB2ENR_GPIOCEN;
     RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
     (void)RCC->APB2ENR;
-    GPIOA->MODER &= ~GPIO_MODER_MODER0;
-    SYSCFG->EXTICR[0] &= ~SYSCFG_EXTICR1_EXTI0;
-    EXTI->RTSR |= EXTI_RTSR_TR0;
-    EXTI->IMR |= EXTI_IMR_MR0;
-    NVIC_SetPriority(EXTI0_IRQn, 6);
-    NVIC_EnableIRQ(EXTI0_IRQn);
+    GPIOC->MODER &= ~GPIO_MODER_MODE13;
+    GPIOC->PUPDR = (GPIOC->PUPDR & ~GPIO_PUPDR_PUPD13)
+                 | GPIO_PUPDR_PUPD13_1;
+    SYSCFG->EXTICR[3] = (SYSCFG->EXTICR[3]
+                         & ~SYSCFG_EXTICR4_EXTI13)
+                      | SYSCFG_EXTICR4_EXTI13_PC;
+    EXTI->RTSR1 |= EXTI_RTSR1_RT13;
+    EXTI->PR1 = EXTI_PR1_PIF13;
+    EXTI->IMR1 |= EXTI_IMR1_IM13;
+    NVIC_SetPriority(EXTI15_10_IRQn, 6);
+    NVIC_EnableIRQ(EXTI15_10_IRQn);
 }
 
 int main(void)
 {
     clock_init();
     uart_init();
-    RCC->AHB1ENR |= RCC_AHB1ENR_GPIODEN;
-    (void)RCC->AHB1ENR;
-    GPIOD->MODER |= (1u << 26) | (1u << 30);    /* PD13, PD15 out */
+    RCC->AHB2ENR |= RCC_AHB2ENR_GPIOAEN;
+    (void)RCC->AHB2ENR;
+    /* PA5 (LD2) as output: MODER5 = 01 (reset value 11, analog). */
+    GPIOA->MODER = (GPIOA->MODER & ~(3u << 10)) | (1u << 10);
     print("timers: press B1\n");
 
-    blink = xTimerCreate("blink", pdMS_TO_TICKS(500), pdTRUE,
-                         NULL, blink_cb);
+    heartbeat = xTimerCreate("heartbeat", pdMS_TO_TICKS(1000),
+                             pdTRUE, NULL, heartbeat_cb);
     backlight = xTimerCreate("backlight", pdMS_TO_TICKS(2000),
                              pdFALSE, NULL, backlight_cb);
-    configASSERT(blink && backlight);
-    xTimerStart(blink, 0);      /* queued until the scheduler runs */
+    configASSERT(heartbeat && backlight);
+    xTimerStart(heartbeat, 0);  /* queued until the scheduler runs */
     button_init();
     vTaskStartScheduler();
     for (;;) {

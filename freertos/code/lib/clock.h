@@ -1,11 +1,11 @@
-/* clock.h - 168 MHz system clock from the 8 MHz HSE (Chapter 2). */
+/* clock.h - 170 MHz from HSI16 and the PLL (Chapter 2). */
 #ifndef CLOCK_H
 #define CLOCK_H
 
-#define SYSCLK_HZ 168000000u    /* core, AHB, SysTick */
-#define APB1_HZ    42000000u    /* USART2-5, I2C, SPI2/3 */
-#define APB2_HZ    84000000u    /* USART1/6, SPI1, SYSCFG */
-#define TIMCLK1_HZ 84000000u    /* TIM2-7, TIM12-14: 2 x APB1 */
+#define SYSCLK_HZ 170000000u    /* core, AHB, SysTick */
+#define APB1_HZ   170000000u    /* USART2, LPUART1, I2C, TIM2-7 */
+#define APB2_HZ   170000000u    /* USART1, SYSCFG, TIM1, TIM15-17 */
+#define TIMCLK_HZ 170000000u    /* all timers: APB prescalers are 1 */
 
 void clock_init(void);
 

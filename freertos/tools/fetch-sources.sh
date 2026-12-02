@@ -42,10 +42,10 @@ fetch() {  # url file sha256 strict|warn
 clone https://github.com/FreeRTOS/FreeRTOS-Kernel V11.3.3 \
     89592801dd8b73329a7583719b7e3567b50910e5 FreeRTOS-Kernel \
     include portable/GCC/ARM_CM4F portable/MemMang
-# ST device header for the STM32F407 (Apache-2.0): register names and
+# ST device header for the STM32G431 (Apache-2.0): register names and
 # addresses only, no HAL.
-clone https://github.com/STMicroelectronics/cmsis-device-f4 v2.6.12 \
-    8c79dcf2f1d866d139a5d66240083ae6194b6dd1 cmsis-device-f4 Include
+clone https://github.com/STMicroelectronics/cmsis-device-g4 v1.2.6 \
+    25664ddc3a7624ae9627ae8c4c672073dc5b2539 cmsis-device-g4 Include
 # Arm CMSIS 5.9.0 core headers (Apache-2.0): NVIC, SysTick, SCB.
 clone https://github.com/ARM-software/CMSIS_5 5.9.0 \
     2b7495b8535bdcb306dac29b9ded4cfb679d7e5c CMSIS_5 CMSIS/Core/Include
